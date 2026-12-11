@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Page not found · FileSentinel{% endblock %}
+{% block content %}
+<div class="empty-state">
+  <p class="eyebrow">404</p>
+  <h1>Page not found</h1>
+  <p>The page you requested doesn’t exist or may have been moved.</p>
+  <a class="btn btn-primary" href="{% url 'monitor:dashboard' %}">Go to dashboard</a>
+</div>
+{% endblock %}

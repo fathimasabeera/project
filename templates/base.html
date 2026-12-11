@@ -1,0 +1,62 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}FileSentinel{% endblock %}</title>
+  <meta name="description" content="FileSentinel - local file integrity monitoring for files you own.">
+  <link rel="stylesheet" href="{% static 'monitor/css/app.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="{% url 'monitor:dashboard' %}" aria-label="FileSentinel home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2L4 5.5V11C4 16.1 7.41 20.85 12 22C16.59 20.85 20 16.1 20 11V5.5L12 2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M9 12L11 14L15 9.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="brand-name">FileSentinel</span>
+        </a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'monitor:dashboard' %}">Dashboard</a>
+          <a class="nav-link {% if request.resolver_match.url_name == 'profile_create' %}active{% endif %}" href="{% url 'monitor:profile_create' %}">New profile</a>
+        </nav>
+        <div class="header-meta">
+          <span class="local-pill" title="FileSentinel is designed for local, single-user use.">Local-only</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="main-content">
+      <div class="container">
+        {% if messages %}
+          <div class="messages" aria-live="polite">
+            {% for message in messages %}
+              <div class="alert alert-{{ message.tags|default:'info' }}" role="alert">
+                <span class="alert-icon" aria-hidden="true"></span>
+                <div class="alert-body">{{ message }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p><strong>FileSentinel</strong> monitors file integrity for files you own or are authorized to monitor.</p>
+        <p class="footer-note">Hashes detect content changes; they do not prove a file is safe or malware-free. Store baselines securely.</p>
+      </div>
+    </footer>
+  </div>
+  <script src="{% static 'monitor/js/app.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == "edit" %}Edit profile{% else %}New profile{% endif %} · FileSentinel{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="eyebrow">{% if mode == "edit" %}Profile settings{% else %}Setup{% endif %}</p>
+    <h1>{% if mode == "edit" %}Edit profile{% else %}Create a monitoring profile{% endif %}</h1>
+    <p class="section-sub">A profile defines which folders/files to monitor, how to hash them, and what to ignore.</p>
+  </div>
+</div>
+
+<div class="form-layout">
+  <form method="post" class="panel form-panel" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="alert alert-error" role="alert"><div class="alert-body">{{ form.non_field_errors }}</div></div>
+    {% endif %}
+
+    <div class="form-section">
+      <h2 class="form-section-title">Basics</h2>
+      <div class="field">
+        <label for="{{ form.name.id_for_label }}">Profile name <span class="req">*</span></label>
+        {{ form.name }}
+        {% if form.name.errors %}<p class="field-error">{{ form.name.errors|striptags }}</p>{% endif %}
+        <p class="field-help">A friendly name like “Documents” or “Project configs”.</p>
+      </div>
+      <div class="field">
+        <label for="{{ form.description.id_for_label }}">Description</label>
+        {{ form.description }}
+        {% if form.description.errors %}<p class="field-error">{{ form.description.errors|striptags }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h2 class="form-section-title">What to monitor</h2>
+      <div class="field">
+        <label for="{{ form.roots_text.id_for_label }}">Scan roots <span class="req">*</span></label>
+        {{ form.roots_text }}
+        {% if form.roots_text.errors %}<p class="field-error">{{ form.roots_text.errors|striptags }}</p>{% endif %}
+        <p class="field-help">One absolute path per line. Each path must exist and be inside an allowed root (configured by <code>FILESENTINEL_ALLOWED_ROOTS</code>; default is your home directory). Example: <code>{{ request.user.home|default:"C:\\Users\\you\\Documents" }}</code></p>
+      </div>
+      <div class="field">
+        <label for="{{ form.exclusion_patterns.id_for_label }}">Exclusion patterns</label>
+        {{ form.exclusion_patterns }}
+        {% if form.exclusion_patterns.errors %}<p class="field-error">{{ form.exclusion_patterns.errors|striptags }}</p>{% endif %}
+        <p class="field-help">Glob patterns, one per line. Examples: <code>*.tmp</code>, <code>*.log</code>, <code>**/.git/**</code>, <code>**/node_modules/**</code>. Excluded files are reported as skipped.</p>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h2 class="form-section-title">Scan options</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="{{ form.hash_algorithm.id_for_label }}">Hash algorithm</label>
+          {{ form.hash_algorithm }}
+          {% if form.hash_algorithm.errors %}<p class="field-error">{{ form.hash_algorithm.errors|striptags }}</p>{% endif %}
+          <p class="field-help">SHA-256 is fast and widely used. SHA-512 is stronger/slower on some systems. The chosen algorithm is recorded with each baseline.</p>
+        </div>
+        <div class="field">
+          <label for="{{ form.max_file_size_mb.id_for_label }}">Max file size (MB)</label>
+          {{ form.max_file_size_mb }}
+          {% if form.max_file_size_mb.errors %}<p class="field-error">{{ form.max_file_size_mb.errors|striptags }}</p>{% endif %}
+          <p class="field-help">Files larger than this are skipped and reported.</p>
+        </div>
+      </div>
+      <div class="field-check">
+        <label class="check-label">{{ form.include_hidden }} <span>Include hidden files and folders</span></label>
+        {% if form.include_hidden.errors %}<p class="field-error">{{ form.include_hidden.errors|striptags }}</p>{% endif %}
+      </div>
+      <div class="field-check">
+        <label class="check-label">{{ form.follow_symlinks }} <span>Follow symlinks (not recommended)</span></label>
+        <p class="field-help">Default off. When off, symlinks are recorded as skipped. When on, FileSentinel only reads symlink targets that resolve inside the configured scan root; targets outside the root are never followed.</p>
+        {% if form.follow_symlinks.errors %}<p class="field-error">{{ form.follow_symlinks.errors|striptags }}</p>{% endif %}
+      </div>
+      <div class="field-check">
+        <label class="check-label">{{ form.fast_scan }} <span>Fast scan (optimization)</span></label>
+        <p class="field-help">When enabled, rescans skip re-hashing files whose size and modification time match the baseline. This is faster but can miss a rare content change that preserves both. Hash comparison remains the authoritative check when hashing runs. Default: off.</p>
+        {% if form.fast_scan.errors %}<p class="field-error">{{ form.fast_scan.errors|striptags }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">{% if mode == "edit" %}Save changes{% else %}Create profile{% endif %}</button>
+      <a class="btn btn-secondary" href="{% if mode == 'edit' %}{% url 'monitor:profile_detail' profile.pk %}{% else %}{% url 'monitor:dashboard' %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="form-aside">
+    <div class="callout callout-info">
+      <h2 class="callout-title">Safety notes</h2>
+      <ul class="compact-list">
+        <li>Only monitor files you own or are authorized to monitor.</li>
+        <li>Scan roots must be inside the allowed roots configured on this machine.</li>
+        <li>FileSentinel stores hashes and metadata only — it does not copy file contents.</li>
+        <li>A baseline stored on the same machine can be tampered with by an attacker who gains access. Keep exports/backups in a safe location.</li>
+      </ul>
+    </div>
+    <div class="callout">
+      <h2 class="callout-title">Allowed roots</h2>
+      <p class="small muted">Configured by the server administrator (<code>FILESENTINEL_ALLOWED_ROOTS</code>):</p>
+      <ul class="compact-list mono-list">
+        {% for root in allowed_roots %}
+          <li>{{ root }}</li>
+        {% empty %}
+          <li class="muted">No allowed roots configured.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </aside>
+</div>
+{% endblock %}

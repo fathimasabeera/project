@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load monitor_extras %}
+{% block title %}{{ result.relative_path }} · Scan #{{ scan.pk }} · FileSentinel{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <p class="eyebrow"><a href="{% url 'monitor:dashboard' %}" class="breadcrumb-link">Dashboard</a> / <a href="{% url 'monitor:profile_detail' scan.profile_id %}" class="breadcrumb-link">{{ scan.profile.name }}</a> / <a href="{% url 'monitor:scan_detail' scan.pk %}" class="breadcrumb-link">Scan #{{ scan.pk }}</a> / File</p>
+    <h1 class="mono file-title">{{ result.relative_path }}</h1>
+    <p class="section-sub"><span class="badge {{ result.status|status_badge }}">{{ result.status|status_label }}</span> <span class="muted">Root: <span class="mono">{{ result.root_path }}</span></span></p>
+  </div>
+</div>
+
+{% if result.error_message %}
+  <div class="alert alert-warning" role="alert">
+    <div class="alert-body"><strong>Note:</strong> {{ result.error_message }}</div>
+  </div>
+{% endif %}
+
+<div class="detail-grid">
+  <section class="panel">
+    <h2 class="panel-title">Current scan result</h2>
+    <dl class="detail-list">
+      <div><dt>Status</dt><dd><span class="badge {{ result.status|status_badge }}">{{ result.status|status_label }}</span></dd></div>
+      <div><dt>Relative path</dt><dd class="mono">{{ result.relative_path }}</dd></div>
+      <div><dt>Root</dt><dd class="mono">{{ result.root_path }}</dd></div>
+      <div><dt>Size</dt><dd>{% if result.size != None %}{{ result.size|filesize_mb }} <span class="muted">({{ result.size }} bytes)</span>{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>Modified (UTC)</dt><dd>{% if result.mtime_iso %}{{ result.mtime_iso|date:"Y-m-d H:i:s" }} UTC{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>SHA-256</dt><dd class="mono hash-full">{% if result.sha256 %}{{ result.sha256 }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>SHA-512</dt><dd class="mono hash-full">{% if result.sha512 %}{{ result.sha512 }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      <div><dt>Symlink</dt><dd>{{ result.is_symlink|yesno:"Yes,No" }}</dd></div>
+      <div><dt>Excluded by rule</dt><dd>{{ result.was_excluded|yesno:"Yes,No" }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Baseline comparison</h2>
+    {% if scan.baseline %}
+      <p class="muted small">Compared against baseline <strong>{{ scan.baseline.name }}</strong> ({{ scan.baseline.hash_algorithm|upper }}).</p>
+      <dl class="detail-list">
+        <div><dt>Baseline size</dt><dd>{% if result.baseline_size != None %}{{ result.baseline_size|filesize_mb }} <span class="muted">({{ result.baseline_size }} bytes)</span>{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+        <div><dt>Baseline modified (UTC)</dt><dd>{% if result.baseline_mtime_iso %}{{ result.baseline_mtime_iso|date:"Y-m-d H:i:s" }} UTC{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+        <div><dt>Baseline SHA-256</dt><dd class="mono hash-full">{% if result.baseline_sha256 %}{{ result.baseline_sha256 }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+        <div><dt>Baseline SHA-512</dt><dd class="mono hash-full">{% if result.baseline_sha512 %}{{ result.baseline_sha512 }}{% else %}<span class="muted">—</span>{% endif %}</dd></div>
+      </dl>
+
+      <div class="comparison-summary">
+        {% if result.status == 'modified' %}
+          <div class="callout callout-warning">
+            <strong>Content changed.</strong> The recorded hash differs from the baseline hash. This indicates the file content is different; it does not indicate why or whether the change is malicious.
+          </div>
+        {% elif result.status == 'added' %}
+          <div class="callout callout-info"><strong>New file.</strong> This file was not present in the baseline.</div>
+        {% elif result.status == 'missing' %}
+          <div class="callout callout-warning"><strong>Missing file.</strong> This file existed in the baseline but was not found during this scan.</div>
+        {% elif result.status == 'unchanged' %}
+          <div class="callout callout-success"><strong>Unchanged.</strong> The hash matches the baseline.</div>
+        {% elif result.status == 'unreadable' %}
+          <div class="callout callout-warning"><strong>Unreadable or skipped.</strong> FileSentinel could not hash this file. See the note above.</div>
+        {% endif %}
+      </div>
+    {% else %}
+      <p class="muted">This scan was not compared against a baseline (it may be a baseline-creation scan).</p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="section">
+  <a class="btn btn-secondary" href="{% url 'monitor:scan_detail' scan.pk %}">Back to scan results</a>
+</div>
+{% endblock %}

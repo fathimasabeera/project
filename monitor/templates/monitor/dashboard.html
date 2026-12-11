@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% load monitor_extras %}
+{% block title %}Dashboard · FileSentinel{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="page-hero-copy">
+    <p class="eyebrow">Local file integrity monitoring</p>
+    <h1>Know what changed.</h1>
+    <p class="hero-lead">FileSentinel creates trusted baselines of files and folders, then scans them later to report added, modified, missing, or unreadable files. Everything runs locally on your machine.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="{% url 'monitor:profile_create' %}">Create monitoring profile</a>
+      <a class="btn btn-secondary" href="#profiles">View profiles</a>
+    </div>
+  </div>
+  <div class="hero-aside">
+    <div class="callout callout-info">
+      <h2 class="callout-title">What “integrity” means here</h2>
+      <p>FileSentinel compares cryptographic hashes (SHA-256 or SHA-512). A hash change means file content changed. It does <strong>not</strong> mean a file is safe, clean, or malware-free.</p>
+    </div>
+  </div>
+</section>
+
+<section class="stats-grid" aria-label="Overview statistics">
+  <div class="stat-card">
+    <div class="stat-label">Profiles</div>
+    <div class="stat-value">{{ counts.profiles }}</div>
+    <div class="stat-meta">Monitored locations</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Baselines</div>
+    <div class="stat-value">{{ counts.baselines }}</div>
+    <div class="stat-meta">Saved trusted snapshots</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Scans</div>
+    <div class="stat-value">{{ counts.scans }}</div>
+    <div class="stat-meta">Total scan runs</div>
+  </div>
+  <div class="stat-card {% if counts.running %}stat-card-active{% endif %}">
+    <div class="stat-label">Running now</div>
+    <div class="stat-value">{{ counts.running }}</div>
+    <div class="stat-meta">{% if counts.running %}Scan in progress{% else %}No active scans{% endif %}</div>
+  </div>
+</section>
+
+<section class="section" id="profiles">
+  <div class="section-header">
+    <div>
+      <h2>Monitoring profiles</h2>
+      <p class="section-sub">Each profile defines which files to monitor, what to exclude, and how to hash them.</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" href="{% url 'monitor:profile_create' %}">+ New profile</a>
+  </div>
+
+  {% if profile_cards %}
+    <div class="card-grid">
+      {% for card in profile_cards %}
+        <article class="profile-card">
+          <div class="profile-card-top">
+            <div>
+              <h3 class="profile-card-title"><a href="{% url 'monitor:profile_detail' card.profile.pk %}">{{ card.profile.name }}</a></h3>
+              <p class="profile-card-desc">{{ card.profile.description|default:"No description."|truncatechars:120 }}</p>
+            </div>
+            {% if card.last_scan %}
+              <span class="badge {{ card.last_scan.status|status_badge }}">{{ card.last_scan.status|status_label }}</span>
+            {% else %}
+              <span class="badge badge-neutral">No scans</span>
+            {% endif %}
+          </div>
+          <dl class="profile-meta">
+            <div><dt>Roots</dt><dd>{{ card.profile.roots|length }}</dd></div>
+            <div><dt>Algorithm</dt><dd>{{ card.profile.get_hash_algorithm_display }}</dd></div>
+            <div><dt>Baseline</dt><dd>{% if card.current_baseline %}{{ card.current_baseline.name|truncatechars:24 }}{% else %}<span class="muted">None</span>{% endif %}</dd></div>
+          </dl>
+          <div class="profile-roots" title="Configured scan roots">
+            {% for root in card.profile.roots|slice:":2" %}
+              <span class="root-chip">{{ root }}</span>
+            {% endfor %}
+            {% if card.profile.roots|length > 2 %}
+              <span class="root-chip muted">+{{ card.profile.roots|length|add:"-2" }} more</span>
+            {% endif %}
+          </div>
+          <div class="profile-card-footer">
+            <div class="muted small">
+              {% if card.last_scan %}
+                Last scan {{ card.last_scan.created_at|date:"Y-m-d H:i" }}
+                {% if card.last_scan.has_changes %}<span class="text-warn">· changes found</span>{% endif %}
+              {% else %}
+                Ready for first baseline scan
+              {% endif %}
+            </div>
+            <a class="btn btn-sm btn-primary" href="{% url 'monitor:profile_detail' card.profile.pk %}">Open</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-icon" aria-hidden="true">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none"><path d="M12 2L4 5.5V11C4 16.1 7.41 20.85 12 22C16.59 20.85 20 16.1 20 11V5.5L12 2Z" stroke="currentColor" stroke-width="1.5"/><path d="M12 8V12L14.5 14.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+      <h3>No profiles yet</h3>
+      <p>Create a profile to tell FileSentinel which folders or files to monitor. You’ll run an initial scan to save a baseline, then compare future scans against it.</p>
+      <a class="btn btn-primary" href="{% url 'monitor:profile_create' %}">Create your first profile</a>
+    </div>
+  {% endif %}
+</section>
+
+<div class="two-col">
+  <section class="section">
+    <div class="section-header">
+      <div>
+        <h2>Recent scans</h2>
+        <p class="section-sub">Latest activity across all profiles.</p>
+      </div>
+    </div>
+    {% if recent_scans %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Scan</th>
+              <th>Profile</th>
+              <th>Status</th>
+              <th>Changes</th>
+              <th>When</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for scan in recent_scans %}
+              <tr>
+                <td><a href="{% url 'monitor:scan_detail' scan.pk %}">#{{ scan.pk }}</a></td>
+                <td><a href="{% url 'monitor:profile_detail' scan.profile_id %}">{{ scan.profile.name }}</a></td>
+                <td><span class="badge {{ scan.status|status_badge }}">{{ scan.status|status_label }}</span></td>
+                <td>
+                  {% if scan.is_running %}
+                    <span class="muted">{{ scan.progress_percent }}%</span>
+                  {% else %}
+                    <span class="change-pills">
+                      {% if scan.added_count %}<span class="pill pill-added" title="Added">+{{ scan.added_count }}</span>{% endif %}
+                      {% if scan.modified_count %}<span class="pill pill-modified" title="Modified">~{{ scan.modified_count }}</span>{% endif %}
+                      {% if scan.missing_count %}<span class="pill pill-missing" title="Missing">-{{ scan.missing_count }}</span>{% endif %}
+                      {% if scan.unreadable_count %}<span class="pill pill-unreadable" title="Unreadable">!{{ scan.unreadable_count }}</span>{% endif %}
+                      {% if not scan.has_changes %}<span class="muted">No changes</span>{% endif %}
+                    </span>
+                  {% endif %}
+                </td>
+                <td class="muted">{{ scan.created_at|date:"Y-m-d H:i" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No scans yet. Create a profile and run a baseline scan.</p>
+    {% endif %}
+  </section>
+
+  <section class="section">
+    <div class="section-header">
+      <div>
+        <h2>Recent changes</h2>
+        <p class="section-sub">Files that need attention.</p>
+      </div>
+    </div>
+    {% if recent_changes %}
+      <ul class="change-list">
+        {% for item in recent_changes %}
+          <li class="change-item">
+            <span class="badge {{ item.status|status_badge }}">{{ item.status|status_label }}</span>
+            <div class="change-item-body">
+              <a class="change-path" href="{% url 'monitor:scan_file_detail' item.scan_id item.pk %}" title="{{ item.relative_path }}">{{ item.relative_path }}</a>
+              <div class="change-meta muted small">{{ item.scan.profile.name }} · scan #{{ item.scan_id }}</div>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-inline">
+        <p class="muted">No changes detected yet. When a scan finds added, modified, missing, or unreadable files, they’ll appear here.</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

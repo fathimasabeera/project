@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% load monitor_extras %}
+{% block title %}Scan #{{ scan.pk }} · {{ scan.profile.name }} · FileSentinel{% endblock %}
+{% block content %}
+<div class="page-header page-header-row">
+  <div>
+    <p class="eyebrow"><a href="{% url 'monitor:dashboard' %}" class="breadcrumb-link">Dashboard</a> / <a href="{% url 'monitor:profile_detail' scan.profile_id %}" class="breadcrumb-link">{{ scan.profile.name }}</a> / Scan</p>
+    <h1>Scan #{{ scan.pk }}</h1>
+    <p class="section-sub">
+      {{ scan.profile.name }} · {% if scan.is_baseline %}Baseline scan{% else %}Comparison scan{% endif %}
+      {% if scan.baseline %}against <strong>{{ scan.baseline.name }}</strong>{% endif %}
+      · <span class="mono">{{ scan.get_hash_algorithm_display }}</span>
+    </p>
+  </div>
+  <div class="page-header-actions">
+    <a class="btn btn-secondary" href="{% url 'monitor:scan_export_json' scan.pk %}">Export JSON</a>
+    <a class="btn btn-secondary" href="{% url 'monitor:scan_export_csv' scan.pk %}">Export CSV</a>
+    {% if scan.is_running %}
+      <form method="post" action="{% url 'monitor:scan_cancel' scan.pk %}" class="inline-form" data-confirm="Cancel this scan? Results collected so far will be kept.">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Cancel scan</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<section class="panel scan-status-panel" id="scan-status-panel" data-scan-id="{{ scan.pk }}" data-scan-running="{{ scan.is_running|yesno:'true,false' }}" data-status-url="{% url 'monitor:scan_status' scan.pk %}">
+  <div class="scan-status-header">
+    <div>
+      <div class="scan-status-line">
+        <span class="badge {{ scan.status|status_badge }}" id="scan-status-badge">{{ scan.status|status_label }}</span>
+        <span class="muted" id="scan-progress-message">{{ scan.progress_message|default:"" }}</span>
+      </div>
+      {% if scan.error_message %}
+        <p class="field-error" id="scan-error-message" style="margin-top:8px;">{{ scan.error_message }}</p>
+      {% else %}
+        <p class="field-error" id="scan-error-message" style="margin-top:8px; display:none;"></p>
+      {% endif %}
+    </div>
+    <div class="scan-meta">
+      <span class="muted small">Started: <span id="scan-started">{% if scan.started_at %}{{ scan.started_at|date:"Y-m-d H:i:s" }} UTC{% else %}—{% endif %}</span></span>
+      <span class="muted small">Finished: <span id="scan-finished">{% if scan.finished_at %}{{ scan.finished_at|date:"Y-m-d H:i:s" }} UTC{% else %}—{% endif %}</span></span>
+      <span class="muted small">Duration: <span id="scan-duration">{% if scan.duration_seconds %}{{ scan.duration_seconds|floatformat:1 }}s{% else %}—{% endif %}</span></span>
+    </div>
+  </div>
+
+  <div class="progress-track" aria-label="Scan progress">
+    <div class="progress-bar" id="scan-progress-bar" style="width: {{ scan.progress_percent }}%;"></div>
+  </div>
+  <div class="progress-meta">
+    <span id="scan-progress-text">{{ scan.processed_files }} / {{ scan.total_files }} files processed</span>
+    <span id="scan-progress-percent">{{ scan.progress_percent }}%</span>
+  </div>
+  {% if scan.is_running %}
+    <noscript><p class="muted small" style="margin-top:10px;">JavaScript is disabled. Refresh this page to see updated progress.</p></noscript>
+  {% endif %}
+</section>
+
+<section class="stats-grid stats-grid-5" aria-label="Scan summary">
+  <a class="stat-card stat-link {% if status_filter == 'added' %}stat-card-active{% endif %}" href="{% url 'monitor:scan_detail' scan.pk %}?status=added">
+    <div class="stat-label">Added</div>
+    <div class="stat-value text-added" id="count-added">{{ status_counts.added }}</div>
+    <div class="stat-meta">New files not in baseline</div>
+  </a>
+  <a class="stat-card stat-link {% if status_filter == 'modified' %}stat-card-active{% endif %}" href="{% url 'monitor:scan_detail' scan.pk %}?status=modified">
+    <div class="stat-label">Modified</div>
+    <div class="stat-value text-modified" id="count-modified">{{ status_counts.modified }}</div>
+    <div class="stat-meta">Content hash changed</div>
+  </a>
+  <a class="stat-card stat-link {% if status_filter == 'missing' %}stat-card-active{% endif %}" href="{% url 'monitor:scan_detail' scan.pk %}?status=missing">
+    <div class="stat-label">Missing</div>
+    <div class="stat-value text-missing" id="count-missing">{{ status_counts.missing }}</div>
+    <div class="stat-meta">In baseline, not found now</div>
+  </a>
+  <a class="stat-card stat-link {% if status_filter == 'unchanged' %}stat-card-active{% endif %}" href="{% url 'monitor:scan_detail' scan.pk %}?status=unchanged">
+    <div class="stat-label">Unchanged</div>
+    <div class="stat-value" id="count-unchanged">{{ status_counts.unchanged }}</div>
+    <div class="stat-meta">Hash matches baseline</div>
+  </a>
+  <a class="stat-card stat-link {% if status_filter == 'unreadable' %}stat-card-active{% endif %}" href="{% url 'monitor:scan_detail' scan.pk %}?status=unreadable">
+    <div class="stat-label">Unreadable / skipped</div>
+    <div class="stat-value text-unreadable" id="count-unreadable">{{ status_counts.unreadable }}</div>
+    <div class="stat-meta">Permission, size, exclusion, or error</div>
+  </a>
+</section>
+
+<section class="section">
+  <div class="section-header">
+    <div>
+      <h2>File results</h2>
+      <p class="section-sub">Inspect individual files. Timestamps are informational; content changes are determined by hash comparison.</p>
+    </div>
+    <div class="section-actions">
+      {% if status_filter or q %}<a class="btn btn-secondary btn-sm" href="{% url 'monitor:scan_detail' scan.pk %}">Clear filters</a>{% endif %}
+    </div>
+  </div>
+
+  <form method="get" class="filters-bar" aria-label="Filter results">
+    <div class="filter-field filter-field-grow">
+      <label for="q">Search path or error</label>
+      <input type="search" name="q" id="q" value="{{ q }}" placeholder="e.g. config.json" class="input">
+    </div>
+    <div class="filter-field">
+      <label for="status">Status</label>
+      <select name="status" id="status" class="input">
+        <option value="">All statuses</option>
+        {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="filter-field">
+      <label for="sort">Sort</label>
+      <select name="sort" id="sort" class="input">
+        <option value="path" {% if sort == 'path' %}selected{% endif %}>Path (A–Z)</option>
+        <option value="-path" {% if sort == '-path' %}selected{% endif %}>Path (Z–A)</option>
+        <option value="status" {% if sort == 'status' %}selected{% endif %}>Status</option>
+        <option value="-size" {% if sort == '-size' %}selected{% endif %}>Size (largest)</option>
+        <option value="size" {% if sort == 'size' %}selected{% endif %}>Size (smallest)</option>
+        <option value="-mtime" {% if sort == '-mtime' %}selected{% endif %}>Modified (newest)</option>
+        <option value="mtime" {% if sort == 'mtime' %}selected{% endif %}>Modified (oldest)</option>
+      </select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-secondary">Apply</button>
+    </div>
+  </form>
+
+  {% if page_obj.object_list %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Path</th>
+            <th>Size</th>
+            <th>Modified (UTC)</th>
+            <th>Hash / details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in page_obj.object_list %}
+            <tr>
+              <td><span class="badge {{ r.status|status_badge }}">{{ r.status|status_label }}</span></td>
+              <td>
+                <a class="path-link mono" href="{% url 'monitor:scan_file_detail' scan.pk r.pk %}" title="{{ r.relative_path }}">{{ r.relative_path }}</a>
+                {% if r.error_message %}<div class="muted small text-warn">{{ r.error_message|truncatechars:120 }}</div>{% endif %}
+              </td>
+              <td>{% if r.size != None %}{{ r.size|filesize_mb }}{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td class="muted">{% if r.mtime_iso %}{{ r.mtime_iso|date:"Y-m-d H:i:s" }}{% else %}—{% endif %}</td>
+              <td class="mono small hash-cell">
+                {% if r.digest %}
+                  <span title="{{ r.digest }}">{{ r.digest|slice:":16" }}…</span>
+                {% elif r.baseline_digest %}
+                  <span class="muted" title="Baseline: {{ r.baseline_digest }}">baseline {{ r.baseline_digest|slice:":16" }}…</span>
+                {% else %}
+                  <span class="muted">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination">
+      <div class="muted small">
+        Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }} result{{ page_obj.paginator.count|pluralize }}
+      </div>
+      <div class="pagination-links">
+        {% if page_obj.has_previous %}
+          <a class="btn btn-xs btn-secondary" href="{% querystring request page=1 %}">First</a>
+          <a class="btn btn-xs btn-secondary" href="{% querystring request page=page_obj.previous_page_number %}">Previous</a>
+        {% endif %}
+        <span class="muted small">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a class="btn btn-xs btn-secondary" href="{% querystring request page=page_obj.next_page_number %}">Next</a>
+          <a class="btn btn-xs btn-secondary" href="{% querystring request page=page_obj.paginator.num_pages %}">Last</a>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="empty-inline">
+      <p class="muted">{% if q or status_filter %}No results match the current filters.{% elif scan.is_running %}Results will appear as the scan progresses. Refresh the page to see updates.{% else %}No file results recorded for this scan.{% endif %}</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
